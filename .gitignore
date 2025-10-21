@@ -53,5 +53,6 @@ env/
 # Credentials and API Keys
 *credentials*.json
 *-service-account*.json
+*-firebase-adminsdk-*.json
 *.pem
 *.key

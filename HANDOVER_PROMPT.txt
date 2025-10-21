@@ -1,0 +1,42 @@
+═══════════════════════════════════════════════════════════════
+📋 PASTE THIS TO NEW AI ASSISTANT
+═══════════════════════════════════════════════════════════════
+
+I need you to configure and deploy Armenia and Guinea-Bissau WhatsApp surveys.
+
+PROJECT LOCATION:
+/Users/felix/Desktop/Obsidian/Temporary Tasks/AI Consultation Tool
+
+REQUIRED READING (in order):
+1. documentation/HANDOVER_MASTER.md (START HERE - complete briefing)
+2. documentation/QUICK_START.md (system overview)
+3. documentation/SYSTEM_ARCHITECTURE.md (how it works)
+4. documentation/CREDENTIALS_AND_ACCESS.md (API keys & access)
+5. documentation/CODE_STRUCTURE_GUIDE.md (codebase walkthrough)
+6. armenia-survey/README.md (Armenia checklist)
+7. guinea-bissau-survey/README.md (Guinea-Bissau checklist)
+
+CURRENT STATUS:
+• Syria survey: LIVE (v46) on Heroku - DO NOT MODIFY
+• Armenia survey: Codebase duplicated, ready for customization (2-3 hours)
+• Guinea-Bissau survey: Codebase duplicated, ready for customization (3-4 hours)
+
+YOUR MISSION:
+1. Customize Armenia code (remove demographics, 5 questions, English)
+2. Deploy Armenia to new Heroku app: un-gim-survey-bot-armenia
+3. Customize Guinea-Bissau code (10 demographics, 8 questions, Portuguese)
+4. Deploy Guinea-Bissau to new Heroku app: un-gim-survey-bot-guinea
+5. Test both thoroughly
+6. Verify complete data isolation
+
+KEY INSIGHTS:
+• 3 separate Heroku apps (isolated deployments)
+• Same Firebase project (different collections: syria_users, armenia_users, guinea_bissau_users)
+• Same Twilio account (different phone numbers)
+• Syria is your working reference - when in doubt, check syria-survey/ codebase
+
+ESTIMATED TIME: 5-7 hours total
+
+START BY READING: documentation/HANDOVER_MASTER.md
+
+═══════════════════════════════════════════════════════════════

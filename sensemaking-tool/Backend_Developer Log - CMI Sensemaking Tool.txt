@@ -1,0 +1,89 @@
+Developer Log - CMI Sensemaking Tool
+Date: 2025-04-07
+User: Felix
+
+1. Project Overview:
+-	Goal: Provide a tool for analyzing qualitative data (e.g., from CSV uploads) using LLMs via a multi-step backend pipeline, with results viewable through a web frontend.
+-	Architecture: Monorepo (tttc-light-js) managed with npm workspaces, containing:
+-	next-client: Next.js frontend (React) for user interface, report creation triggering, and report viewing. GitHub: FexKus/Sensemaking-App. Deployed URL: https://sensemaking-app.vercel.app/
+-	express-server: Node.js/Express backend orchestrating the analysis pipeline (using BullMQ/Redis), calling the Python server, and interacting with Firebase and Google Cloud Storage (GCS).
+-	pyserver: Python/FastAPI backend handling LLM interactions (OpenAI) for analysis steps (taxonomy, claims, cruxes, sorting).
+-	common: Shared TypeScript code (types, schemas - e.g., apiPyserver.ts, schema.ts), utility functions.
+-	Other utils, scripts (incl. Docker build/run scripts), config files (tsconfig.json with strict: true).
+-	Key Dependencies: Node.js (v23.6.0 used locally), npm, Python (v3.11 used locally in .venv), Redis, Firebase (Authentication, Firestore), Google Cloud Storage (GCS), OpenAI API.
+
+2. Current Environment & Status:
+-	Local Environment (macOS):
+-	Location: /Users/felix/Desktop/Sensemaking Tools/T3C_Codebase/
+-	Setup: Full application stack runs locally using npm workspaces. Requires Redis server running. Requires populated .env files for each service (pyserver, express-server, next-client).
+-	Status: Functional. Capable of generating new reports, including processing large datasets (e.g., 745 rows / ~800KB CSV) after stability fixes were implemented for the backend pipeline. Local access via http://localhost:3000.
+-	Vercel Deployment (Frontend Only):
+-	Service: next-client package deployed to Vercel.
+-	Production URL: https://sensemaking-app.vercel.app/
+-	Status: Functional for Viewing. Firebase Authentication works correctly. Users can log in and view existing reports by accessing direct report URLs on the production domain. Preview deployment URLs (e.g., sensemaking-unique-hash-scope.vercel.app) require Vercel login by default due to Vercel's Deployment Protection settings.
+-	Operational Model:
+-	Report Generation: MUST be performed using the locally running full stack (Terminals 1, 2, 3 + Redis).
+-	Report Viewing/Sharing: Use the production Vercel URL (https://sensemaking-app.vercel.app/report/...) to share links to already generated reports.
+
+3. Setup & Configuration Highlights:
+-	Local Environment Files: Crucial for local operation. Placeholders need to be replaced with actual secrets/values.
+-	pyserver/.env: Needs OPENAI_API_KEY.
+-	express-server/.env: Needs OPENAI_API_KEY, GCLOUD_STORAGE_BUCKET, GOOGLE_CREDENTIALS_ENCODED (base64 of keyfile), PYSERVER_URL=http://localhost:8000, FIREBASE_DATABASE_URL, REDIS_URL (e.g., redis://localhost:6379 or separate HOST/PORT), CLIENT_BASE_URL=http://localhost:3000, GOOGLE_APPLICATION_CREDENTIALS (absolute path to local keyfile), NODE_ENV=dev.
+-	next-client/.env.local: Needs NEXT_PUBLIC_FIREBASE_* variables (from Firebase console web app config) and PIPELINE_EXPRESS_URL=http://localhost:8080.
+-	Vercel Configuration:
+-	Connected to FexKus/Sensemaking-App GitHub repository.
+-	Project Name: sensemaking-app.
+-	Build Settings: Root Directory ., Install Command npm install, Build Command npm run build --workspace=next-client, Output Directory next-client/.next.
+-	Environment Variables: NEXT_PUBLIC_FIREBASE_* variables configured. PIPELINE_EXPRESS_URL currently not needed/set for the frontend-only deployment.
+-	Local Run Commands: (Requires Redis running)
+-	Terminal 1 (Python Backend):
+cd "/Users/felix/Desktop/Sensemaking Tools/T3C_Codebase/"
+source pyserver/.venv/bin/activate
+cd pyserver
+uvicorn main:app --host 0.0.0.0 --port 8000 
+-	Terminal 2 (Node.js Backend):
+cd "/Users/felix/Desktop/Sensemaking Tools/T3C_Codebase/"
+npm run build --workspace=common 
+npm run build --workspace=express-server
+npm start --workspace=express-server 
+# Note: Memory flag used during debugging was --max-old-space-size=8192
+# Note: Timeout CLI flag --headers-timeout= not allowed in NODE_OPTIONS
+-	Terminal 3 (Node.js Frontend):
+cd "/Users/felix/Desktop/Sensemaking Tools/T3C_Codebase/"
+npm run dev --workspace=next-client
+-	Access locally at http://localhost:3000.
+
+4. Key Fixes & Troubleshooting Implemented:
+-	Initial Vercel Deployment:
+-	Resolved monorepo dependency issues by setting Vercel Root Directory to . and using npm install / npm run build --workspace=next-client commands.
+-	Fixed TypeScript build errors in next-client by removing the anchor prop passed to CopyLinkButton in Claim.tsx, Report.tsx, and Topic.tsx.
+-	Vercel Firebase Authentication:
+-	Fixed sign-in failures (auth/api-key-not-valid) by correcting the NEXT_PUBLIC_FIREBASE_API_KEY value in Vercel Environment Variables.
+-	Ensured Vercel domains (sensemaking-app.vercel.app and specific preview deployment domains) were added to Firebase Authentication -> Sign-in method -> Authorized Domains.
+-	Clarified Vercel login prompt issue was due to accessing protected Preview URLs; sharing Production URLs resolved this for colleagues.
+-	Local Pipeline Stability (Large Files - Step 3 sortClaimsTree):
+-	Fixed initial crash (auth/id-token-expired) by requiring user logout/login to refresh Firebase token locally.
+-	Diagnosed intermittent Pipeline worker failed: fetch failed: TypeError: fetch failed errors occurring despite pyserver responding 200 OK.
+-	Confirmed failure was due to UND_ERR_HEADERS_TIMEOUT - the Node.js worker's underlying HTTP client (Undici) timing out waiting for response headers from pyserver on long-running Step 3 for large data.
+-	Fixed related TypeScript errors in express-server:
+-	Corrected logging attempting to read Agent.options or Agent.headersTimeout.
+-	Added as RequestInit type assertion to Workspace options to allow the dispatcher property.
+-	Fixed errors in pipeline.test.ts by adding missing speaker property to mock data and providing a complete mockEnv object to tested functions.
+-	Implemented stability fix: Modified express-server/src/pipeline/sortClaimsTree.ts to use a Custom Undici Agent passed via the dispatcher option in the Workspace call, configured with a long headersTimeout (e.g., 20 minutes) to prevent premature timeouts. Kept overall AbortController timeout as well.
+-	Confirmed successful local run with large (745-row) dataset after applying timeout fix and ensuring clean build.
+
+5. Important Considerations:
+-	Large Data Sensitivity: The backend pipeline (especially Step 3 involving pyserver) is sensitive to processing time and response size when handling large datasets. The implemented timeout adjustments mitigate instability, but very large files or slower LLM responses could still pose challenges.
+-	Split Deployment: The current setup requires local execution for report generation. The Vercel deployment is read-only for viewing existing reports.
+-	Test Maintenance: Automated tests (*.test.ts) are present and require maintenance. Test data (e.g., in pipeline.test.ts) needs to be kept synchronized with evolving type definitions (e.g., Claim type, Env type) to ensure tests pass and builds are clean.
+-	Frontend index.js Error: A persistent, likely unrelated frontend error (TypeError: Failed to parse URL from index.js) appears in the browser console when viewing report pages locally. This does not seem to affect functionality but could be cleaned up.
+6. Next Major Step: Full Backend Deployment
+-	Goal: Deploy the backend components (express-server, pyserver) and required services (Redis) to a cloud platform, enabling colleagues to generate reports via the deployed frontend.
+-	Target Platform: Heroku was previously considered. Other options include Render, Google Cloud Run, Fly.io, or Vercel Serverless Functions (requires external Redis like Upstash/Redis Labs).
+-	Key Tasks:
+-	Choose hosting platform(s).
+-	Configure Redis (managed add-on or external service).
+-	Potentially containerize services (Dockerfiles exist).
+-	Set up production environment variables for deployed backend services (API keys, GCS details, Firebase URL, Redis connection string, deployed PYSERVER_URL).
+-	Deploy express-server and pyserver.
+-	Update the PIPELINE_EXPRESS_URL environment variable in the Vercel project settings for next-client to point to the newly deployed public URL of the express-server.
